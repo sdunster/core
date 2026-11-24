@@ -397,7 +397,9 @@ async def test_remove_device(
     hass: HomeAssistant, device_registry: dr.DeviceRegistry
 ) -> None:
     """Test which devices the user may delete."""
-    entry = config_entry(areas={"12": {"name": "Kids room"}})
+    entry = config_entry(
+        areas={"12": {"name": "Kids room", "temperature": "passive"}, "13": {}}
+    )
     await setup_entry(hass, entry, [])
 
     def device(identifier: str) -> dr.DeviceEntry:
@@ -408,7 +410,9 @@ async def test_remove_device(
     removable = dynalite.async_remove_config_entry_device
     assert not await removable(hass, entry, device("gateway"))
     assert not await removable(hass, entry, device("area_12"))
-    assert await removable(hass, entry, device("area_13"))
+    assert not await removable(hass, entry, device("area_12_temperature"))
+    assert await removable(hass, entry, device("area_13_temperature"))
+    assert await removable(hass, entry, device("area_14"))
     assert await removable(hass, entry, device("dynalite_area_12_preset_1"))
 
 

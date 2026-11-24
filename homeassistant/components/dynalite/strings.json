@@ -63,6 +63,9 @@
     },
     "cover_window": {
       "name": "{area_name} window"
+    },
+    "temperature": {
+      "name": "{area_name} temperature"
     }
   },
   "issues": {

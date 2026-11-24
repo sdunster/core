@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any, override
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -85,15 +86,24 @@ class DynaliteBase(RestoreEntity, ABC):
                 manufacturer=MANUFACTURER,
                 name=self._device.name,
             )
+        return self._gateway_child_device_info(
+            entry,
+            identifiers={area_identifier(self._area)},
+            model=MODEL_AREA,
+            **area_device_naming(entry, self._area, self._device.area_name),
+        )
+
+    def _gateway_child_device_info(
+        self, entry: ConfigEntry, **fields: Any
+    ) -> DeviceInfo:
+        """Return the info of a device that's part of the gateway."""
         gateway = dr.async_get(self.hass).async_get_device_by_identifier(
             GATEWAY_IDENTIFIER, entry.entry_id
         )
         return DeviceInfo(
-            identifiers={area_identifier(self._area)},
             manufacturer=MANUFACTURER,
-            model=MODEL_AREA,
             via_device_id=gateway.id if gateway else None,
-            **area_device_naming(entry, self._area, self._device.area_name),
+            **fields,
         )
 
     @override

@@ -28,6 +28,7 @@ from homeassistant.helpers import (
 from .const import (
     CONF_AREA,
     CONF_DEVICE_CLASS,
+    CONF_TEMPERATURE,
     CONF_TEMPLATE,
     CONF_TIME_COVER,
     DOMAIN,
@@ -41,7 +42,7 @@ ISSUE_ORPHANED_DEVICES = "orphaned_devices"
 
 # Every unique ID from the library starts with this
 _UNIQUE_ID_AREA = re.compile(r"^dynalite_area_(\d+)_")
-_AREA_IDENTIFIER = re.compile(r"^area_(\d+)$")
+_AREA_IDENTIFIER = re.compile(r"^area_\d+(_temperature)?$")
 # Entities that stand for the whole area (and so take the device's name)
 _MAIN_ENTITY_SUFFIXES = ("_room_switch", "_time_cover")
 
@@ -60,6 +61,11 @@ GATEWAY_IDENTIFIER = (DOMAIN, "gateway")
 def area_identifier(area: int) -> tuple[str, str]:
     """Return the device identifier of an area."""
     return (DOMAIN, f"area_{area}")
+
+
+def temperature_identifier(area: int) -> tuple[str, str]:
+    """Return the device identifier of an area's temperature sensor."""
+    return (DOMAIN, f"area_{area}_temperature")
 
 
 def area_device_naming(entry: ConfigEntry, area: int, area_name: str) -> dict[str, Any]:
@@ -350,17 +356,14 @@ def is_removable_device(entry: ConfigEntry, device: dr.AnyDeviceEntry) -> bool:
     """
     if _is_entity_device(device):
         return True
-    removable = {
-        area_identifier(area)
-        for _, value in device.identifiers
-        if (match := _AREA_IDENTIFIER.match(value))
-        and (area := int(match.group(1))) not in _configured_areas(entry)
-    }
-    return bool(removable) and device.identifiers <= removable
-
-
-def _configured_areas(entry: ConfigEntry) -> set[int]:
-    """Return the areas in the config, whose keys can be padded ("012")."""
-    return {
-        int(area) for area in entry.data.get(CONF_AREA) or {} if str(area).isdecimal()
-    }
+    current: set[tuple[str, str]] = set()
+    for key, area_config in (entry.data.get(CONF_AREA) or {}).items():
+        # Keys can be padded ("012")
+        if str(key).isdecimal():
+            current.add(area_identifier(int(key)))
+            if (area_config or {}).get(CONF_TEMPERATURE):
+                current.add(temperature_identifier(int(key)))
+    return all(
+        domain == DOMAIN and _AREA_IDENTIFIER.match(value)
+        for domain, value in device.identifiers
+    ) and not (device.identifiers & current)

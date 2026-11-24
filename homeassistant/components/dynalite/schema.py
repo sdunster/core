@@ -29,12 +29,15 @@ from .const import (
     CONF_ROOM_OFF,
     CONF_ROOM_ON,
     CONF_STOP_PRESET,
+    CONF_TEMPERATURE,
     CONF_TEMPLATE,
     CONF_TILT_TIME,
     DEFAULT_CHANNEL_TYPE,
     DEFAULT_NAME,
     DEFAULT_PORT,
     DEFAULT_TEMPLATES,
+    TEMPERATURE_ACTIVE,
+    TEMPERATURE_PASSIVE,
 )
 
 
@@ -116,6 +119,9 @@ AREA_DATA_SCHEMA = probatio.Schema(
             probatio.Optional(CONF_TEMPLATE): probatio.In(DEFAULT_TEMPLATES),
             probatio.Optional(CONF_FADE): probatio.Coerce(float),
             probatio.Optional(CONF_NO_DEFAULT): cv.boolean,
+            probatio.Optional(CONF_TEMPERATURE): probatio.In(
+                [TEMPERATURE_PASSIVE, TEMPERATURE_ACTIVE]
+            ),
             probatio.Optional(CONF_CHANNEL): CHANNEL_SCHEMA,
             probatio.Optional(CONF_PRESET): PRESET_SCHEMA,
             # the next ones can be part of the templates
