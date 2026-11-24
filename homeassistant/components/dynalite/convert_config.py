@@ -28,12 +28,15 @@ from .const import (
     CONF_DURATION,
     CONF_FADE,
     CONF_LEVEL,
+    CONF_LIGHT,
     CONF_NO_DEFAULT,
     CONF_OPEN_PRESET,
     CONF_POLL_TIMER,
     CONF_PRESET,
+    CONF_PRESET_SELECT,
     CONF_ROOM_OFF,
     CONF_ROOM_ON,
+    CONF_SELECT,
     CONF_STOP_PRESET,
     CONF_TEMPLATE,
     CONF_TILT_TIME,
@@ -51,6 +54,9 @@ ACTIVE_MAP = {
 TEMPLATE_MAP = {
     CONF_ROOM: dyn_const.CONF_ROOM,
     CONF_TIME_COVER: dyn_const.CONF_TIME_COVER,
+    # Library templates newer than dynalite-devices 0.1.47, so not its consts
+    CONF_LIGHT: "light",
+    CONF_SELECT: "select",
 }
 
 
@@ -98,6 +104,8 @@ def convert_area(config: dict[str, Any]) -> dict[str, Any]:
         CONF_STOP_PRESET: dyn_const.CONF_STOP_PRESET,
         CONF_DURATION: dyn_const.CONF_DURATION,
         CONF_TILT_TIME: dyn_const.CONF_TILT_TIME,
+        # Same key in the library; releases without the light template ignore it
+        CONF_PRESET_SELECT: "preset_select",
     }
     result = convert_with_map(config, my_map)
     if CONF_CHANNEL in config:
