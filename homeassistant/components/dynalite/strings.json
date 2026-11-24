@@ -30,6 +30,47 @@
       }
     }
   },
+  "device": {
+    "cover_awning": {
+      "name": "{area_name} awning"
+    },
+    "cover_blind": {
+      "name": "{area_name} blind"
+    },
+    "cover_cover": {
+      "name": "{area_name} cover"
+    },
+    "cover_curtain": {
+      "name": "{area_name} curtain"
+    },
+    "cover_damper": {
+      "name": "{area_name} damper"
+    },
+    "cover_door": {
+      "name": "{area_name} door"
+    },
+    "cover_garage": {
+      "name": "{area_name} garage"
+    },
+    "cover_gate": {
+      "name": "{area_name} gate"
+    },
+    "cover_shade": {
+      "name": "{area_name} shade"
+    },
+    "cover_shutter": {
+      "name": "{area_name} shutter"
+    },
+    "cover_window": {
+      "name": "{area_name} window"
+    }
+  },
+  "issues": {
+    "orphaned_devices": {
+      "description": "Each Dynalite area is now a single device that holds all of its entities. The old devices below have no entities left, but they are kept because these automations or scripts use them:\n{items}\n\nChange each of these to use the area's device or the entity directly. The old devices are then removed the next time Home Assistant starts, or you can delete them from their device page.",
+      "title": "Old Dynalite devices are still in use"
+    }
+  },
   "services": {
     "request_area_preset": {
       "description": "Requests Dynalite to report the preset for an area.",

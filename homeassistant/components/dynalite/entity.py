@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any, override
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -12,6 +13,15 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .bridge import DynaliteBridge, DynaliteConfigEntry
 from .const import DOMAIN, LOGGER
+from .devices import (
+    GATEWAY_IDENTIFIER,
+    MANUFACTURER,
+    MODEL_AREA,
+    area_device_naming,
+    area_from_unique_id,
+    area_identifier,
+    entity_name,
+)
 
 
 def async_setup_entry_base(
@@ -38,13 +48,19 @@ class DynaliteBase(RestoreEntity, ABC):
     """Base class for the Dynalite entities."""
 
     _attr_has_entity_name = True
-    _attr_name = None
 
     def __init__(self, device: Any, bridge: DynaliteBridge) -> None:
         """Initialize the base class."""
         self._device = device
         self._bridge = bridge
         self._unsub_dispatchers: list[Callable[[], None]] = []
+        self._area = area_from_unique_id(device.unique_id)
+        if self._area is None:
+            # Not from an area: a device of its own, named like the entity
+            self._attr_name = None
+        else:
+            # The library names things "<area name> <item name>"
+            self._attr_name = entity_name(device.name, device.area_name)
 
     @property
     @override
@@ -61,11 +77,23 @@ class DynaliteBase(RestoreEntity, ABC):
     @property
     @override
     def device_info(self) -> DeviceInfo:
-        """Device info for this entity."""
+        """Device info for this entity: its area, part of the gateway."""
+        entry = self.platform.config_entry
+        if self._area is None or entry is None:
+            return DeviceInfo(
+                identifiers={(DOMAIN, self._device.unique_id)},
+                manufacturer=MANUFACTURER,
+                name=self._device.name,
+            )
+        gateway = dr.async_get(self.hass).async_get_device_by_identifier(
+            GATEWAY_IDENTIFIER, entry.entry_id
+        )
         return DeviceInfo(
-            identifiers={(DOMAIN, self._device.unique_id)},
-            manufacturer="Dynalite",
-            name=self._device.name,
+            identifiers={area_identifier(self._area)},
+            manufacturer=MANUFACTURER,
+            model=MODEL_AREA,
+            via_device_id=gateway.id if gateway else None,
+            **area_device_naming(entry, self._area, self._device.area_name),
         )
 
     @override

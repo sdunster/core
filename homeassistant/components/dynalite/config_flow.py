@@ -19,6 +19,7 @@ class DynaliteFlowHandler(ConfigFlow, domain=DOMAIN):
     """Handle a Dynalite config flow."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         """Initialize the Dynalite flow."""
