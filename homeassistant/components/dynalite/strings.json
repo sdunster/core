@@ -64,8 +64,18 @@
     "cover_window": {
       "name": "{area_name} window"
     },
+    "lighting": {
+      "name": "{area_name} lighting"
+    },
     "temperature": {
       "name": "{area_name} temperature"
+    }
+  },
+  "entity": {
+    "select": {
+      "preset": {
+        "name": "Preset"
+      }
     }
   },
   "issues": {

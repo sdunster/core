@@ -28,6 +28,7 @@ from homeassistant.helpers import (
 from .const import (
     CONF_AREA,
     CONF_DEVICE_CLASS,
+    CONF_LIGHT,
     CONF_TEMPERATURE,
     CONF_TEMPLATE,
     CONF_TIME_COVER,
@@ -71,12 +72,19 @@ def temperature_identifier(area: int) -> tuple[str, str]:
 def area_device_naming(entry: ConfigEntry, area: int, area_name: str) -> dict[str, Any]:
     """Return how an area's device is named, as DeviceInfo fields.
 
-    The name follows what the area is for, from its template: a cover area is
-    named after its kind of cover ("<area> blind"). Other areas take the area
-    name. Every entity of the area must name the device the same way.
+    The name follows what the area is for, from its template: a lighting area
+    is "<area> lighting", and a cover area is named after its kind of cover
+    ("<area> blind"). Other areas take the area name. Every entity of the
+    area must name the device the same way.
     """
     area_config: dict[str, Any] = (entry.data.get(CONF_AREA) or {}).get(str(area)) or {}
-    if area_config.get(CONF_TEMPLATE) == CONF_TIME_COVER:
+    template = area_config.get(CONF_TEMPLATE)
+    if template == CONF_LIGHT:
+        return {
+            "translation_key": "lighting",
+            "translation_placeholders": {"area_name": area_name},
+        }
+    if template == CONF_TIME_COVER:
         # The same fallbacks as the library's: area, template, then shutter
         device_class = (
             area_config.get(CONF_DEVICE_CLASS)
