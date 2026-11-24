@@ -35,6 +35,7 @@ from .const import (
     CONF_ROOM_OFF,
     CONF_ROOM_ON,
     CONF_STOP_PRESET,
+    CONF_TEMPERATURE,
     CONF_TEMPLATE,
     CONF_TILT_TIME,
     CONF_TIME_COVER,
@@ -100,6 +101,10 @@ def convert_area(config: dict[str, Any]) -> dict[str, Any]:
         CONF_TILT_TIME: dyn_const.CONF_TILT_TIME,
     }
     result = convert_with_map(config, my_map)
+    if CONF_TEMPERATURE in config:
+        # Same key and values in the library. Releases without area sensors
+        # ignore it.
+        result[CONF_TEMPERATURE] = config[CONF_TEMPERATURE]
     if CONF_CHANNEL in config:
         result[dyn_const.CONF_CHANNEL] = {
             channel: convert_channel(channel_conf)

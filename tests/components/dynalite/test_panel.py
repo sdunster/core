@@ -385,3 +385,74 @@ async def test_save_config_invalid(
     assert not msg["success"]
     assert msg["error"]["code"] == "invalid_format"
     assert entry.data == {CONF_HOST: "1.2.3.4"}
+
+
+async def test_save_config_area_temperature(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Save an area with temperature reporting and pass it to the library."""
+    host = "1.2.3.4"
+    entry = MockConfigEntry(domain=dynalite.DOMAIN, data={CONF_HOST: host})
+    entry.add_to_hass(hass)
+    with (
+        patch(
+            "homeassistant.components.dynalite.bridge.DynaliteDevices.async_setup",
+            return_value=True,
+        ),
+        patch(
+            "homeassistant.components.dynalite.bridge.DynaliteDevices.configure"
+        ) as mock_configure,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        client = await hass_ws_client(hass)
+        area_config = {
+            CONF_NAME: "Plant room",
+            dynalite.const.CONF_TEMPERATURE: "active",
+        }
+        await client.send_json(
+            {
+                "id": 24,
+                "type": "dynalite/save-config",
+                "entry_id": entry.entry_id,
+                "config": {
+                    CONF_HOST: host,
+                    dynalite.const.CONF_AREA: {"23": area_config},
+                },
+            }
+        )
+        msg = await client.receive_json()
+        assert msg["success"]
+        await hass.async_block_till_done()
+
+    saved_area = hass.config_entries.async_get_entry(entry.entry_id).data["area"]["23"]
+    assert saved_area[dynalite.const.CONF_TEMPERATURE] == "active"
+    library_area = mock_configure.mock_calls[-1].args[0]["area"]["23"]
+    assert library_area == {
+        "name": "Plant room",
+        "temperature": "active",
+    }
+
+    # Unknown modes, and the interval option HA doesn't allow, are rejected
+    for msg_id, bad_area in enumerate(
+        [
+            {CONF_NAME: "Plant room", "temperature": "sometimes"},
+            {CONF_NAME: "Plant room", "temperature": True},
+            {
+                CONF_NAME: "Plant room",
+                "temperature": "active",
+                "temperature_interval": 10,
+            },
+        ],
+        start=25,
+    ):
+        await client.send_json(
+            {
+                "id": msg_id,
+                "type": "dynalite/save-config",
+                "entry_id": entry.entry_id,
+                "config": {CONF_HOST: host, dynalite.const.CONF_AREA: {"23": bad_area}},
+            }
+        )
+        msg = await client.receive_json()
+        assert not msg["success"]
