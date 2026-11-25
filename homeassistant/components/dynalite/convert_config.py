@@ -33,6 +33,7 @@ from .const import (
     CONF_OPEN_PRESET,
     CONF_POLL_TIMER,
     CONF_PRESET,
+    CONF_PRESET_SCENES,
     CONF_PRESET_SELECT,
     CONF_ROOM_OFF,
     CONF_ROOM_ON,
@@ -106,6 +107,7 @@ def convert_area(config: dict[str, Any]) -> dict[str, Any]:
         CONF_TILT_TIME: dyn_const.CONF_TILT_TIME,
         # Same key in the library; releases without the light template ignore it
         CONF_PRESET_SELECT: "preset_select",
+        CONF_PRESET_SCENES: "preset_scenes",
     }
     result = convert_with_map(config, my_map)
     if CONF_CHANNEL in config:

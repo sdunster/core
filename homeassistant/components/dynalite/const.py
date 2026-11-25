@@ -7,7 +7,13 @@ from homeassistant.const import CONF_ROOM, Platform
 LOGGER = logging.getLogger(__package__)
 DOMAIN = "dynalite"
 
-PLATFORMS = [Platform.COVER, Platform.LIGHT, Platform.SELECT, Platform.SWITCH]
+PLATFORMS = [
+    Platform.COVER,
+    Platform.LIGHT,
+    Platform.SCENE,
+    Platform.SELECT,
+    Platform.SWITCH,
+]
 
 
 CONF_ACTIVE = "active"
@@ -28,6 +34,7 @@ CONF_NO_DEFAULT = "nodefault"
 CONF_OPEN_PRESET = "open"
 CONF_POLL_TIMER = "polltimer"
 CONF_PRESET = "preset"
+CONF_PRESET_SCENES = "preset_scenes"
 CONF_PRESET_SELECT = "preset_select"
 CONF_ROOM_OFF = "room_off"
 CONF_ROOM_ON = "room_on"
