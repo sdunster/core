@@ -10,6 +10,7 @@ DOMAIN = "dynalite"
 PLATFORMS = [
     Platform.COVER,
     Platform.LIGHT,
+    Platform.SCENE,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
@@ -34,6 +35,7 @@ CONF_NO_DEFAULT = "nodefault"
 CONF_OPEN_PRESET = "open"
 CONF_POLL_TIMER = "polltimer"
 CONF_PRESET = "preset"
+CONF_PRESET_SCENES = "preset_scenes"
 CONF_PRESET_SELECT = "preset_select"
 CONF_ROOM_OFF = "room_off"
 CONF_ROOM_ON = "room_on"
