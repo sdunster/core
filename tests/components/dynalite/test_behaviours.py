@@ -197,14 +197,22 @@ def test_templates_for_the_library() -> None:
             CONF_HOST: "1.2.3.4",
             "area": {
                 "1": {"template": "light", "room_on": "2"},
-                "2": {"template": "light", "preset_select": True},
+                "2": {
+                    "template": "light",
+                    "preset_select": True,
+                    "preset_scenes": False,
+                },
                 "3": {"template": "select"},
             },
             "template": {"light": {"room_off": "5"}},
         }
     )
     assert areas["area"]["1"] == {"template": "light", "room_on": "2"}
-    assert areas["area"]["2"] == {"template": "light", "preset_select": True}
+    assert areas["area"]["2"] == {
+        "template": "light",
+        "preset_select": True,
+        "preset_scenes": False,
+    }
     assert areas["area"]["3"] == {"template": "select"}
     assert areas["template"] == {"light": {"room_off": "5"}}
 
@@ -215,6 +223,7 @@ def test_templates_for_the_library() -> None:
         {"name": "Gate", "template": "select", "preset_select": True},
         {"name": "Gate", "preset_select": True},
         {"name": "Kids room", "template": "light_select"},
+        {"name": "Gate", "template": "select", "room_on": "2"},
     ],
 )
 def test_invalid_area(area_config: dict[str, Any]) -> None:
@@ -227,3 +236,52 @@ def test_valid_lighting_area() -> None:
     """Test a lighting area with a select of its presets."""
     area = {"name": "Kids room", "template": "light", "preset_select": True}
     assert AREA_SCHEMA({"12": area}) == {"12": area}
+
+
+@pytest.fixture
+def scene_device() -> Mock:
+    """Mock a lighting area's scene for preset 3, "Dim"."""
+    device = Mock(
+        spec=["available", "category", "item_name", "name", "parent", "unique_id"]
+    )
+    device.category = "scene"
+    device.unique_id = "dynalite_area_12_preset_3_scene"
+    device.item_name = "Dim"
+    device.parent = create_mock_area(12, "Kids room")
+    device.async_activate = AsyncMock()
+    return device
+
+
+async def test_preset_scene(hass: HomeAssistant, scene_device: Mock) -> None:
+    """Test a named preset's scene, on its area's device."""
+    await setup_area(hass, "light", scene_device)
+    state = hass.states.get("scene.kids_room_kids_room_dim")
+    assert state.attributes[ATTR_FRIENDLY_NAME] == "Kids room Dim"
+    assert device_of(hass, "scene.kids_room_kids_room_dim").name == "Kids room"
+    await hass.services.async_call(
+        "scene",
+        "turn_on",
+        {"entity_id": "scene.kids_room_kids_room_dim"},
+        blocking=True,
+    )
+    scene_device.async_activate.assert_awaited_once_with()
+    assert hass.states.get("scene.kids_room_kids_room_dim").state != "unknown"
+
+
+@pytest.mark.parametrize(
+    ("area_config", "valid"),
+    [
+        ({"template": "light", "preset_scenes": False}, True),
+        ({"template": "light", "preset_scenes": True}, True),
+        ({"template": "select", "preset_scenes": False}, False),
+        ({"template": "room", "preset_select": False}, False),
+    ],
+)
+def test_lighting_only_options(area_config: dict[str, Any], valid: bool) -> None:
+    """Test preset_select and preset_scenes are only for lighting areas."""
+    area = {"name": "Kids room", **area_config}
+    if valid:
+        assert AREA_SCHEMA({"12": area}) == {"12": area}
+    else:
+        with pytest.raises(probatio.Invalid):
+            AREA_SCHEMA({"12": area})

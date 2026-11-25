@@ -27,6 +27,7 @@ from .const import (
     CONF_OPEN_PRESET,
     CONF_POLL_TIMER,
     CONF_PRESET,
+    CONF_PRESET_SCENES,
     CONF_PRESET_SELECT,
     CONF_ROOM_OFF,
     CONF_ROOM_ON,
@@ -106,13 +107,18 @@ def validate_area(config: dict[str, Any]) -> dict[str, Any]:
     if config.get(CONF_TEMPLATE):
         for conf in DEFAULT_TEMPLATES[config[CONF_TEMPLATE]]:
             conf_set.remove(conf)
-    if config.get(CONF_PRESET_SELECT) and config.get(CONF_TEMPLATE) != CONF_LIGHT:
-        conf_set.add(CONF_PRESET_SELECT)
     for conf in conf_set:
         if config.get(conf):
             raise probatio.Invalid(
                 f"{conf} should not be part of area {config[CONF_NAME]} config"
             )
+    # The preset select and scenes are options of lighting areas only
+    if config.get(CONF_TEMPLATE) != CONF_LIGHT:
+        for conf in (CONF_PRESET_SELECT, CONF_PRESET_SCENES):
+            if conf in config:
+                raise probatio.Invalid(
+                    f"{conf} is only for lighting areas, not {config[CONF_NAME]}"
+                )
     return config
 
 
@@ -126,8 +132,10 @@ AREA_DATA_SCHEMA = probatio.Schema(
             probatio.Optional(CONF_TEMPERATURE): probatio.In(
                 [TEMPERATURE_PASSIVE, TEMPERATURE_ACTIVE]
             ),
-            # lighting areas only: a select of the area's presets too
+            # lighting areas only: a select of the area's presets too, and
+            # scenes of its named presets (on unless false)
             probatio.Optional(CONF_PRESET_SELECT): cv.boolean,
+            probatio.Optional(CONF_PRESET_SCENES): cv.boolean,
             probatio.Optional(CONF_CHANNEL): CHANNEL_SCHEMA,
             probatio.Optional(CONF_PRESET): PRESET_SCHEMA,
             # the next ones can be part of the templates
