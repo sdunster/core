@@ -385,3 +385,52 @@ async def test_save_config_invalid(
     assert not msg["success"]
     assert msg["error"]["code"] == "invalid_format"
     assert entry.data == {CONF_HOST: "1.2.3.4"}
+
+
+@pytest.mark.parametrize(
+    ("temperature", "saved"),
+    [
+        pytest.param(
+            {"device_code": "0xFD", "panel": {"26": {"name": "Living room"}}},
+            {"device_code": 253, "panel": {"26": {"name": "Living room"}}},
+            id="dict",
+        ),
+        pytest.param(
+            {"state_type": 18, "panel": [26, "27"]},
+            {"state_type": 18, "panel": ["26", "27"]},
+            id="list",
+        ),
+    ],
+)
+async def test_save_config_temperature(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    temperature: dict[str, Any],
+    saved: dict[str, Any],
+) -> None:
+    """Save and get the temperature section via websocket."""
+    entry = MockConfigEntry(domain=dynalite.DOMAIN, data={CONF_HOST: "1.2.3.4"})
+    entry.add_to_hass(hass)
+    with patch(
+        "homeassistant.components.dynalite.bridge.DynaliteDevices.async_setup",
+        return_value=True,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {
+            "id": 24,
+            "type": "dynalite/save-config",
+            "entry_id": entry.entry_id,
+            "config": {CONF_HOST: "1.2.3.4", "temperature": temperature},
+        }
+    )
+    msg = await client.receive_json()
+    assert msg["success"]
+    assert entry.data["temperature"] == saved
+
+    await client.send_json({"id": 25, "type": "dynalite/get-config"})
+    msg = await client.receive_json()
+    assert msg["result"]["config"][entry.entry_id]["temperature"] == saved

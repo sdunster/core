@@ -4,16 +4,19 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any, override
 
+from dynalite_devices_lib.network import Panel
+
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import ChildDeviceInfo
+from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .bridge import DynaliteBridge, DynaliteConfigEntry
 from .const import DOMAIN, LOGGER
-from .devices import NETWORK_IDENTIFIER, area_identifier
+from .devices import NETWORK_IDENTIFIER, area_identifier, panel_identifier
 
 
 def async_setup_entry_base(
@@ -36,7 +39,7 @@ def async_setup_entry_base(
     bridge.register_add_devices(platform, async_add_entities_platform)
 
 
-class DynaliteBase(RestoreEntity, ABC):
+class DynaliteEntity(Entity):
     """Base class for the Dynalite entities."""
 
     _attr_has_entity_name = True
@@ -60,30 +63,32 @@ class DynaliteBase(RestoreEntity, ABC):
 
     @property
     @override
-    def device_info(self) -> ChildDeviceInfo:
-        """Return the device of the entity's area, a part of the network."""
-        area = self._device.parent
+    def device_info(self) -> DeviceInfo | ChildDeviceInfo:
+        """Return the device of the entity's panel or area."""
+        parent = self._device.parent
+        network_id = dr.async_get_device_id_by_identifier(
+            self.hass, NETWORK_IDENTIFIER, config_entry_id=self._bridge.entry_id
+        )
+        if isinstance(parent, Panel):
+            return DeviceInfo(
+                identifiers={panel_identifier(parent.device_code, parent.box)},
+                manufacturer="Dynalite",
+                model=f"Panel (box {parent.box})",
+                name=parent.name,
+                via_device_id=network_id,
+            )
         return ChildDeviceInfo(
-            identifiers={area_identifier(area.number)},
-            name=area.name,
-            parent_device_id=dr.async_get_device_id_by_identifier(
-                self.hass, NETWORK_IDENTIFIER, config_entry_id=self._bridge.entry_id
-            ),
-            suggested_area=area.name,
+            identifiers={area_identifier(parent.number)},
+            name=parent.name,
+            parent_device_id=network_id,
+            suggested_area=parent.name,
         )
 
     @override
     async def async_added_to_hass(self) -> None:
-        """Handle addition to hass: restore state and register to dispatch."""
-        # register for device specific update
+        """Handle addition to hass: register to dispatch."""
         await super().async_added_to_hass()
-
-        cur_state = await self.async_get_last_state()
-        if cur_state:
-            self.initialize_state(cur_state)
-        else:
-            LOGGER.warning("Restore state not available for %s", self.entity_id)
-
+        # register for device specific update
         self._unsub_dispatchers.append(
             async_dispatcher_connect(
                 self.hass,
@@ -100,13 +105,27 @@ class DynaliteBase(RestoreEntity, ABC):
             )
         )
 
-    @abstractmethod
-    def initialize_state(self, state):
-        """Initialize the state from cache."""
-
     @override
     async def async_will_remove_from_hass(self) -> None:
         """Unregister signal dispatch listeners when being removed."""
         for unsub in self._unsub_dispatchers:
             unsub()
         self._unsub_dispatchers = []
+
+
+class DynaliteBase(DynaliteEntity, RestoreEntity, ABC):
+    """Base class for the Dynalite entities that restore their state."""
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Handle addition to hass: restore state and register to dispatch."""
+        await super().async_added_to_hass()
+        cur_state = await self.async_get_last_state()
+        if cur_state:
+            self.initialize_state(cur_state)
+        else:
+            LOGGER.warning("Restore state not available for %s", self.entity_id)
+
+    @abstractmethod
+    def initialize_state(self, state):
+        """Initialize the state from cache."""
