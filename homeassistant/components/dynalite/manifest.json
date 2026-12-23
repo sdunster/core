@@ -1,17 +1,33 @@
 {
   "domain": "dynalite",
   "name": "Philips Dynalite",
-  "after_dependencies": ["panel_custom"],
+  "after_dependencies": [
+    "panel_custom"
+  ],
   "categories": [
     "lighting.lighting_systems",
     "hubs_protocols.building_automation"
   ],
-  "codeowners": ["@ziv1234", "@sdunster"],
+  "codeowners": [
+    "@ziv1234",
+    "@sdunster"
+  ],
   "config_flow": true,
-  "connectivity": ["network"],
-  "dependencies": ["http", "websocket_api"],
+  "connectivity": [
+    "network"
+  ],
+  "dependencies": [
+    "http",
+    "websocket_api"
+  ],
   "documentation": "https://www.home-assistant.io/integrations/dynalite",
   "iot_class": "local_push",
-  "loggers": ["dynalite_devices_lib"],
-  "requirements": ["dynalite-devices==0.1.49", "dynalite-panel==0.0.4"]
+  "loggers": [
+    "dynalite_devices_lib"
+  ],
+  "requirements": [
+    "dynalite-devices @ https://github.com/dynalite-community/python-dynalite-devices/archive/86bf4cd379daf4b5693eb46f2904cd7b2b1d591e.zip",
+    "dynalite-panel==0.0.4"
+  ],
+  "version": "0.0.0"
 }
