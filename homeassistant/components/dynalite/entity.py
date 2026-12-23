@@ -101,7 +101,7 @@ class DynaliteEntity(Entity):
             async_dispatcher_connect(
                 self.hass,
                 self._bridge.update_signal(),
-                self.async_schedule_update_ha_state,
+                self._async_device_updated,
             )
         )
 
