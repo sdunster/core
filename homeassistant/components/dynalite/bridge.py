@@ -70,6 +70,8 @@ class DynaliteBridge:
         """Reconfigure a bridge when config changes."""
         LOGGER.debug("Reloading bridge - host %s, config %s", self.host, config)
         self.dynalite_devices.configure(convert_config(config))
+        # Names may have changed, which not every library version tells us
+        async_dispatcher_send(self.hass, self.update_signal())
 
     def update_signal(self, device: DynaliteBaseDevice | None = None) -> str:
         """Create signal to use to trigger entity update."""
