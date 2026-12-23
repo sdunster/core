@@ -7,7 +7,7 @@ from typing import Any, override
 from dynalite_devices_lib.network import Panel
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
@@ -93,7 +93,7 @@ class DynaliteEntity(Entity):
             async_dispatcher_connect(
                 self.hass,
                 self._bridge.update_signal(self._device),
-                self.async_schedule_update_ha_state,
+                self._async_device_updated,
             )
         )
         # register for wide update
@@ -104,6 +104,16 @@ class DynaliteEntity(Entity):
                 self.async_schedule_update_ha_state,
             )
         )
+
+    @callback
+    def _async_device_updated(self) -> None:
+        """Write the state, and the name if the config has another one."""
+        if self._attr_name != self._device.item_name:
+            self._attr_name = self._device.item_name
+            er.async_get(self.hass).async_update_entity(
+                self.entity_id, original_name=self._attr_name
+            )
+        self.async_schedule_update_ha_state()
 
     @override
     async def async_will_remove_from_hass(self) -> None:
