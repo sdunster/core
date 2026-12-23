@@ -27,7 +27,7 @@
   ],
   "requirements": [
     "dynalite-devices @ https://github.com/sdunster/python-dynalite-devices/archive/21f04af937f1a73ad550372385e5fa0fa7716280.zip",
-    "dynalite-panel @ file:///config/dynalite-preview/dynalite_panel-0.0.4.post1.dev0-py3-none-any.whl"
+    "dynalite-panel @ file:///config/dynalite-preview/dynalite_panel-0.0.6.post1.dev0-py3-none-any.whl"
   ],
   "version": "0.0.0"
 }
