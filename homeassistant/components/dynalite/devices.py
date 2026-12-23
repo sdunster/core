@@ -38,15 +38,17 @@ def panel_identifier(device_code: int, box: int) -> tuple[str, str]:
     return (DOMAIN, f"device_{device_code:02x}_{box}")
 
 
-def panel_identifiers(entry: ConfigEntry) -> set[tuple[str, str]]:
-    """Return the device identifiers of the configured panels."""
+def panel_names(entry: ConfigEntry) -> dict[tuple[str, str], str]:
+    """Return the names of the configured panels, by device identifier."""
     temperature = entry.data.get(CONF_TEMPERATURE) or {}
     default_code = temperature.get(CONF_DEVICE_CODE, DEFAULT_PANEL_DEVICE_CODE)
     panels = temperature.get(CONF_PANEL) or {}
     # Panels without settings can be stored as a list of box numbers
     configs = panels if isinstance(panels, dict) else dict.fromkeys(panels)
     return {
-        panel_identifier((config or {}).get(CONF_DEVICE_CODE, default_code), int(box))
+        panel_identifier(
+            (config or {}).get(CONF_DEVICE_CODE, default_code), int(box)
+        ): (config or {}).get(CONF_NAME, f"Panel {int(box)}")
         for box, config in configs.items()
     }
 
@@ -78,8 +80,8 @@ def async_create_network_device(
 
 
 @callback
-def async_update_area_names(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Rename the devices of areas that got another name in the config.
+def async_update_device_names(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Rename the devices of areas and panels with another name in the config.
 
     Home Assistant only takes a device's name from its entities when they are
     added. A name that the user gave the device stays.
@@ -92,6 +94,10 @@ def async_update_area_names(hass: HomeAssistant, entry: ConfigEntry) -> None:
         name = config.get(CONF_NAME, f"Area {area}")
         if device and device.name != name:
             dev_reg.async_update_child_device(device.id, name=name)
+    for identifier, name in panel_names(entry).items():
+        panel = dev_reg.async_get_device_by_identifier(identifier, entry.entry_id)
+        if panel and panel.name != name:
+            dev_reg.async_update_device(panel.id, name=name)
 
 
 def is_removable_device(entry: ConfigEntry, device: dr.AnyDeviceEntry) -> bool:
@@ -104,7 +110,7 @@ def is_removable_device(entry: ConfigEntry, device: dr.AnyDeviceEntry) -> bool:
         return not any(
             area_identifier(area) in device.identifiers for area in area_configs(entry)
         )
-    return not device.identifiers & {NETWORK_IDENTIFIER, *panel_identifiers(entry)}
+    return not device.identifiers & {NETWORK_IDENTIFIER, *panel_names(entry)}
 
 
 @callback

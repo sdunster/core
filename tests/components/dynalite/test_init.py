@@ -579,6 +579,34 @@ async def test_rename_in_config(
         )
 
 
+async def test_rename_panel_in_config(
+    hass: HomeAssistant, device_registry: dr.DeviceRegistry
+) -> None:
+    """Test that a new panel name shows without a reload."""
+
+    def config(panel: dict[str, Any]) -> dict[str, Any]:
+        return {CONF_HOST: "1.2.3.4", "temperature": {"panel": {"26": panel}}}
+
+    entry = MockConfigEntry(domain=dynalite.DOMAIN, data=config({"name": "Hall"}))
+    entry.add_to_hass(hass)
+    with patch(
+        "homeassistant.components.dynalite.bridge.DynaliteDevices.async_setup",
+        return_value=True,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    bridge = entry.runtime_data
+    device = device_registry.async_get_device_by_identifier(
+        (dynalite.DOMAIN, "device_fd_26"), entry.entry_id
+    )
+    assert device.name == "Hall"
+    for panel, name in (({"name": "Attic"}, "Attic"), ({}, "Panel 26")):
+        hass.config_entries.async_update_entry(entry, data=config(panel))
+        await hass.async_block_till_done()
+        assert entry.runtime_data is bridge
+        assert device_registry.async_get(device.id).name == name
+
+
 async def test_remove_device_entry_not_loaded(
     hass: HomeAssistant,
     device_registry: dr.DeviceRegistry,
