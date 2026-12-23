@@ -65,12 +65,12 @@ async def test_switch_restore_state(
         hass,
         [
             State(
-                "switch.name",
+                "switch.name_name",
                 saved_state,
             )
         ],
     )
     await create_entity_from_device(hass, mock_device)
     mock_device.init_level.assert_called_once_with(level)
-    entity_state = hass.states.get("switch.name")
+    entity_state = hass.states.get("switch.name_name")
     assert entity_state.state == saved_state

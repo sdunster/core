@@ -18,7 +18,8 @@ CONNECT_TIMEOUT = 10
 class DynaliteFlowHandler(ConfigFlow, domain=DOMAIN):
     """Handle a Dynalite config flow."""
 
-    VERSION = 1
+    VERSION = 2
+    MINOR_VERSION = 1
 
     def __init__(self) -> None:
         """Initialize the Dynalite flow."""
