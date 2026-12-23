@@ -26,6 +26,7 @@ from .devices import (
 )
 
 _AREA = re.compile(r"^area_(\d+)_")
+_PANEL = re.compile(r"^(device_[0-9a-f]{2}_\d+)_temperature$")
 # The unique IDs of entities that stand for their whole area end with these
 _MAIN_ENTITY_SUFFIXES = ("_room_switch", "_time_cover")
 
@@ -60,6 +61,14 @@ def async_migrate_to_area_devices(hass: HomeAssistant, entry: ConfigEntry) -> No
             ent_reg.async_update_entity(entity.entity_id, new_unique_id=unique_id)
         if match := _AREA.match(key):
             entities_by_area[int(match[1])].append(entity)
+        elif match := _PANEL.match(key):
+            # Only development versions had these. A panel keeps its device.
+            if device := dev_reg.async_get_device_by_identifier(
+                (DOMAIN, f"{DOMAIN}_{key}"), entry.entry_id
+            ):
+                dev_reg.async_update_device(
+                    device.id, new_identifiers={(DOMAIN, match[1])}
+                )
 
     configs = area_configs(entry)
     for area, entities in entities_by_area.items():

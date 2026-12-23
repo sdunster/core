@@ -14,6 +14,7 @@ from .const import (
     CONF_AREA,
     CONF_AUTO_DISCOVER,
     CONF_PRESET,
+    CONF_TEMPERATURE,
     CONF_TEMPLATE,
     DEFAULT_NAME,
     DEFAULT_PORT,
@@ -34,6 +35,7 @@ RELEVANT_CONFS = [
     CONF_ACTIVE,
     CONF_PRESET,
     CONF_TEMPLATE,
+    CONF_TEMPERATURE,
 ]
 
 
@@ -59,6 +61,8 @@ def get_dynalite_config(
         "DEFAULT_NAME": DEFAULT_NAME,
         "DEVICE_CLASSES": DEVICE_CLASSES,
         "DEFAULT_PORT": DEFAULT_PORT,
+        # Makes the panel show the settings for panel temperature sensors
+        "TEMPERATURE": True,
     }
     connection.send_result(
         msg["id"], {"config": relevant_config, "default": dynalite_defaults}

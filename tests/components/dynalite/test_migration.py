@@ -357,3 +357,28 @@ async def test_two_networks(
         assert entity_registry.async_get_entity_id(
             "light", DOMAIN, f"{entry.entry_id}_area_12_channel_3"
         )
+
+
+async def test_migrate_panel_temperature(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """Test panels from development versions keep their device and its settings."""
+    entry = create_entry(hass, 1)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "temperature": {"panel": {"26": {"name": "Hall"}}}}
+    )
+    old = OldLayout(hass, entry)
+    bedroom = area_registry.async_get_area_by_name("Bedroom").id
+    item = "device_fd_26_temperature"
+    old.add("sensor", item, "Hall", area_id=bedroom, name_by_user="Hallway")
+
+    await setup_entry(hass, entry)
+
+    entity = old.entity(item)
+    assert entity.original_name == "Temperature"
+    assert entity.device_id == old.device_ids[item]
+    device = old.dev_reg.async_get(entity.device_id)
+    assert device.identifiers == {(DOMAIN, "device_fd_26")}
+    assert (device.name_by_user, device.area_id) == ("Hallway", bedroom)
+    network = old.dev_reg.async_get(device.via_device_id)
+    assert network.identifiers == {(DOMAIN, "network")}

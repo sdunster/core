@@ -1,220 +1,260 @@
-"""Test Dynalite temperature sensors."""
+"""Test Dynalite sensor."""
 
 from datetime import timedelta
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
+from dynalite_devices_lib.const import EVENT_CONNECTED, EVENT_PHYSICAL_STATE
+from dynalite_devices_lib.event import DynetEvent
 from freezegun.api import FrozenDateTimeFactory
+import probatio
 import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
-    mock_restore_cache_with_extra_data,
+    mock_restore_cache,
+    snapshot_platform,
 )
+from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components import dynalite
-from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
-from homeassistant.const import (
-    ATTR_DEVICE_CLASS,
-    ATTR_FRIENDLY_NAME,
-    ATTR_UNIT_OF_MEASUREMENT,
-    CONF_HOST,
-    STATE_UNAVAILABLE,
-    STATE_UNKNOWN,
-    UnitOfTemperature,
-)
+from homeassistant.components.dynalite.devices import is_removable_device
+from homeassistant.components.dynalite.schema import TEMPERATURE_SCHEMA
+from homeassistant.const import CONF_HOST, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from homeassistant.setup import async_setup_component
-from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
-from .common import create_entity_from_device, create_mock_area, create_mock_device
+from .common import create_entity_from_device, get_entry_id_from_hass
 
-# The released library has no sensor device class to spec the mock on yet
-SENSOR_DEVICE_SPEC = [
-    "area_name",
-    "available",
-    "category",
-    "item_name",
-    "name",
-    "parent",
-    "unique_id",
-    "temperature",
-    "temperature_mode",
-    "init_level",
-    "request_temperature",
-]
+ENTITY_ID = "sensor.living_room_temperature"
 
 
-@pytest.fixture
-def mock_device() -> Mock:
-    """Mock a Dynalite area temperature sensor."""
-    mock_dev = create_mock_device("sensor", SENSOR_DEVICE_SPEC)
-    mock_dev.temperature = None
-    mock_dev.temperature_mode = "passive"
-
-    def mock_init_level(level):
-        mock_dev.temperature = level
-
-    mock_dev.init_level = Mock(side_effect=mock_init_level)
-    return mock_dev
-
-
-async def test_sensor_setup(hass: HomeAssistant, mock_device: Mock) -> None:
-    """Test the sensor follows the device's temperature."""
-    update_func = await create_entity_from_device(hass, mock_device)
-    entity_state = hass.states.get("sensor.name_name")
-    assert entity_state.state == STATE_UNKNOWN
-    assert entity_state.attributes[ATTR_FRIENDLY_NAME] == mock_device.name
-    assert entity_state.attributes[ATTR_DEVICE_CLASS] == SensorDeviceClass.TEMPERATURE
-    assert entity_state.attributes["state_class"] == SensorStateClass.MEASUREMENT
-    assert (
-        entity_state.attributes[ATTR_UNIT_OF_MEASUREMENT] == UnitOfTemperature.CELSIUS
-    )
-    mock_device.temperature = 30.35
-    update_func(mock_device)
-    await hass.async_block_till_done()
-    assert hass.states.get("sensor.name_name").state == "30.35"
-    mock_device.available = False
-    update_func(mock_device)
-    await hass.async_block_till_done()
-    assert hass.states.get("sensor.name_name").state == STATE_UNAVAILABLE
-
-
-async def test_sensor_restore_state(hass: HomeAssistant, mock_device: Mock) -> None:
-    """Test the last temperature is restored in its native unit."""
-    hass.config.units = US_CUSTOMARY_SYSTEM
-    mock_restore_cache_with_extra_data(
-        hass,
-        [
-            (
-                State("sensor.name_name", "72.5"),
-                {"native_value": 22.5, "native_unit_of_measurement": "°C"},
-            )
-        ],
-    )
-    await create_entity_from_device(hass, mock_device)
-    mock_device.init_level.assert_called_once_with(22.5)
-    entity_state = hass.states.get("sensor.name_name")
-    assert entity_state.state == "72.5"
-    assert (
-        entity_state.attributes[ATTR_UNIT_OF_MEASUREMENT]
-        == UnitOfTemperature.FAHRENHEIT
-    )
-
-
-async def test_sensor_restore_nothing(hass: HomeAssistant, mock_device: Mock) -> None:
-    """Test a sensor that had no value before the restart stays unknown."""
-    mock_restore_cache_with_extra_data(
-        hass,
-        [
-            (
-                State("sensor.name_name", STATE_UNKNOWN),
-                {"native_value": None, "native_unit_of_measurement": "°C"},
-            )
-        ],
-    )
-    await create_entity_from_device(hass, mock_device)
-    mock_device.init_level.assert_not_called()
-    assert hass.states.get("sensor.name_name").state == STATE_UNKNOWN
-
-
-async def test_passive_never_requests(
-    hass: HomeAssistant, mock_device: Mock, freezer: FrozenDateTimeFactory
+async def test_sensor_setup(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    snapshot: SnapshotAssertion,
+    mock_temperature_device: Mock,
 ) -> None:
-    """Test a passive sensor sends nothing, even when polled or updated."""
-    await create_entity_from_device(hass, mock_device)
-    freezer.tick(timedelta(minutes=5))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    await async_setup_component(hass, "homeassistant", {})
-    await hass.services.async_call(
-        "homeassistant",
-        "update_entity",
-        {"entity_id": "sensor.name_name"},
-        blocking=True,
+    """Test a successful setup."""
+    await create_entity_from_device(hass, mock_temperature_device)
+    await snapshot_platform(
+        hass, entity_registry, snapshot, await get_entry_id_from_hass(hass)
     )
-    mock_device.request_temperature.assert_not_called()
 
 
-async def test_active_requests(
-    hass: HomeAssistant, mock_device: Mock, freezer: FrozenDateTimeFactory
+async def test_sensor_update(
+    hass: HomeAssistant, mock_temperature_device: Mock
 ) -> None:
-    """Test an active sensor asks when added, every 5 minutes, and on demand."""
-    mock_device.temperature_mode = "active"
-    await create_entity_from_device(hass, mock_device)
-    mock_device.request_temperature.assert_called_once_with()
-    mock_device.request_temperature.reset_mock()
-    freezer.tick(timedelta(minutes=4))
-    async_fire_time_changed(hass)
+    """Test the sensor follows the device updates."""
+    update_func = await create_entity_from_device(hass, mock_temperature_device)
+    assert hass.states.get(ENTITY_ID).state == "21.5"
+    mock_temperature_device.temperature = 22.25
+    update_func(mock_temperature_device)
     await hass.async_block_till_done()
-    mock_device.request_temperature.assert_not_called()
-    freezer.tick(timedelta(minutes=1))
-    async_fire_time_changed(hass)
+    assert hass.states.get(ENTITY_ID).state == "22.25"
+    mock_temperature_device.available = False
+    update_func(mock_temperature_device)
     await hass.async_block_till_done()
-    mock_device.request_temperature.assert_called_once_with()
-    mock_device.request_temperature.reset_mock()
-    await async_setup_component(hass, "homeassistant", {})
-    await hass.services.async_call(
-        "homeassistant",
-        "update_entity",
-        {"entity_id": "sensor.name_name"},
-        blocking=True,
-    )
-    mock_device.request_temperature.assert_called_once_with()
+    assert hass.states.get(ENTITY_ID).state == STATE_UNAVAILABLE
 
 
-async def test_active_polling_disabled(
-    hass: HomeAssistant, mock_device: Mock, freezer: FrozenDateTimeFactory
+async def test_sensor_unknown_until_first_reading(
+    hass: HomeAssistant, mock_temperature_device: Mock
 ) -> None:
-    """Test turning polling off stops all requests except update_entity."""
-    mock_device.temperature_mode = "active"
+    """Test the last temperature is not restored after a restart."""
+    mock_restore_cache(hass, [State(ENTITY_ID, "19.0")])
+    mock_temperature_device.temperature = None
+    update_func = await create_entity_from_device(hass, mock_temperature_device)
+    mock_temperature_device.init_level.assert_not_called()
+    assert hass.states.get(ENTITY_ID).state == STATE_UNKNOWN
+    mock_temperature_device.temperature = 20.5
+    update_func(mock_temperature_device)
+    await hass.async_block_till_done()
+    assert hass.states.get(ENTITY_ID).state == "20.5"
+
+
+async def test_panel_device(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_temperature_device: Mock,
+) -> None:
+    """Test a panel is a device linked to the network, with its sensor on it."""
+    await create_entity_from_device(hass, mock_temperature_device)
+    entity = entity_registry.async_get(ENTITY_ID)
+    assert entity.unique_id == "network1_device_fd_26_temperature"
+    assert entity.original_name == "Temperature"
+    device = device_registry.async_get(entity.device_id)
+    assert device.identifiers == {(dynalite.DOMAIN, "device_fd_26")}
+    assert device.name == "Living room"
+    assert device.model == "Panel (box 26)"
+    network = device_registry.async_get(device.via_device_id)
+    assert network.identifiers == {(dynalite.DOMAIN, "network")}
+
+
+async def test_sensor_unavailable_after_missed_polls(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test a panel that stops replying becomes unavailable, and recovers."""
     entry = MockConfigEntry(
         domain=dynalite.DOMAIN,
-        data={CONF_HOST: "1.2.3.4"},
-        pref_disable_polling=True,
+        data={CONF_HOST: "1.2.3.4", "temperature": {"panel": {"26": {}}}},
+    )
+    entry.add_to_hass(hass)
+    with (
+        patch("dynalite_devices_lib.dynalite.Dynalite.connect", return_value=True),
+        patch(
+            "dynalite_devices_lib.dynalite.Dynalite.request_physical_state"
+        ) as mock_request,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        dynalite_devices = entry.runtime_data.dynalite_devices
+        dynalite_devices.handle_event(DynetEvent(event_type=EVENT_CONNECTED))
+        # the first request is sent right away
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+        def reply(whole: int, hundredths: int) -> None:
+            dynalite_devices.handle_event(
+                DynetEvent(
+                    event_type=EVENT_PHYSICAL_STATE,
+                    data={
+                        "device_code": 0xFD,
+                        "box": 26,
+                        "state_type": 0x12,
+                        "state_value": [whole, hundredths],
+                    },
+                )
+            )
+
+        async def next_poll() -> None:
+            freezer.tick(timedelta(seconds=60))
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+
+        entity_id = "sensor.panel_26_temperature"
+        mock_request.assert_called_once_with(0xFD, 26, 0x12)
+        reply(21, 50)
+        await hass.async_block_till_done()
+        assert hass.states.get(entity_id).state == "21.5"
+
+        # The first request was answered, the next two are not:
+        # the last value stays
+        await next_poll()
+        await next_poll()
+        await next_poll()
+        assert mock_request.call_count == 4
+        assert hass.states.get(entity_id).state == "21.5"
+        # The third unanswered request in a row makes the panel unavailable
+        await next_poll()
+        assert mock_request.call_count == 5
+        assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+
+        # The next reply brings it back
+        reply(22, 25)
+        await hass.async_block_till_done()
+        assert hass.states.get(entity_id).state == "22.25"
+
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+async def test_temperature_config_reaches_library(hass: HomeAssistant) -> None:
+    """Test the temperature section of the entry is passed to the library."""
+    entry = MockConfigEntry(
+        domain=dynalite.DOMAIN,
+        data={
+            CONF_HOST: "1.2.3.4",
+            "temperature": {
+                "device_code": 253,
+                "state_type": 18,
+                "panel": {"26": {"name": "Living room"}, "27": {}},
+            },
+        },
     )
     entry.add_to_hass(hass)
     with patch(
         "homeassistant.components.dynalite.bridge.DynaliteDevices"
     ) as mock_dyn_dev:
-        mock_dyn_dev().async_setup = AsyncMock(return_value=True)
+        mock_dyn_dev.return_value.async_setup = AsyncMock(return_value=True)
         mock_dyn_dev.return_value.async_reset = AsyncMock()
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        mock_dyn_dev.mock_calls[1][2]["new_device_func"]([mock_device])
-    await hass.async_block_till_done()
-    assert hass.states.get("sensor.name_name")
-    freezer.tick(timedelta(minutes=10))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    mock_device.request_temperature.assert_not_called()
-    await async_setup_component(hass, "homeassistant", {})
-    await hass.services.async_call(
-        "homeassistant",
-        "update_entity",
-        {"entity_id": "sensor.name_name"},
-        blocking=True,
+    mock_dyn_dev.return_value.configure.assert_called_once_with(
+        {
+            "host": "1.2.3.4",
+            "temperature": {
+                "device_code": 253,
+                "state_type": 18,
+                "panel": {"26": {"name": "Living room"}, "27": {}},
+            },
+        }
     )
-    mock_device.request_temperature.assert_called_once_with()
 
 
-async def test_sensor_on_area_device(
-    hass: HomeAssistant,
-    device_registry: dr.DeviceRegistry,
-    entity_registry: er.EntityRegistry,
+async def test_temperature_panels_from_entry(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
 ) -> None:
-    """Test the sensor is on its area's device."""
-    device = create_mock_device("sensor", SENSOR_DEVICE_SPEC)
-    device.unique_id = "dynalite_area_23_temperature"
-    device.item_name = "Temperature"
-    device.parent = create_mock_area(23, "Plant room")
-    device.temperature = 26.5
-    device.temperature_mode = "passive"
-    await create_entity_from_device(hass, device)
-    entity_id = "sensor.plant_room_plant_room_temperature"
-    entity_state = hass.states.get(entity_id)
-    assert entity_state.attributes[ATTR_FRIENDLY_NAME] == "Plant room Temperature"
-    assert entity_state.state == "26.5"
-    device = device_registry.async_get(entity_registry.async_get(entity_id).device_id)
-    assert device.identifiers == {(dynalite.DOMAIN, "area_23")}
-    assert device.name == "Plant room"
+    """Test panels in the entry become sensors, also after a change."""
+    entry = MockConfigEntry(
+        domain=dynalite.DOMAIN,
+        data={
+            CONF_HOST: "1.2.3.4",
+            "temperature": {"panel": {"26": {"name": "Living room"}}},
+        },
+    )
+    entry.add_to_hass(hass)
+    with patch(
+        "homeassistant.components.dynalite.bridge.DynaliteDevices.async_setup",
+        return_value=True,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert (
+        entity_registry.async_get_entity_id(
+            "sensor", dynalite.DOMAIN, f"{entry.entry_id}_device_fd_26_temperature"
+        )
+        == "sensor.living_room_temperature"
+    )
+    hass.config_entries.async_update_entry(
+        entry,
+        data={CONF_HOST: "1.2.3.4", "temperature": {"panel": ["26", "31"]}},
+    )
+    await hass.async_block_till_done()
+    assert (
+        entity_registry.async_get_entity_id(
+            "sensor", dynalite.DOMAIN, f"{entry.entry_id}_device_fd_31_temperature"
+        )
+        == "sensor.panel_31_temperature"
+    )
+
+
+@pytest.mark.parametrize(
+    ("temperature", "removable"),
+    [
+        ({"panel": {"26": {}}}, False),
+        ({"panel": ["26"]}, False),
+        ({"device_code": 0xFD, "panel": {"26": None}}, False),
+        ({"device_code": 0xFC, "panel": {"26": {"device_code": 0xFD}}}, False),
+        ({"device_code": 0xFC, "panel": {"26": {}}}, True),
+        ({"panel": {"27": {}}}, True),
+        ({}, True),
+        (None, True),
+    ],
+)
+def test_removable_panel(temperature: dict[str, Any] | None, removable: bool) -> None:
+    """Test only panels that are no longer configured can be deleted."""
+    entry = MockConfigEntry(
+        domain=dynalite.DOMAIN,
+        data={CONF_HOST: "1.2.3.4", "temperature": temperature},
+    )
+    device = Mock(spec=dr.DeviceEntry, identifiers={(dynalite.DOMAIN, "device_fd_26")})
+    assert is_removable_device(entry, device) is removable
+
+
+@pytest.mark.parametrize("device_code", ["abc", 256, -1])
+def test_invalid_device_code(device_code: str | int) -> None:
+    """Test a device code must be a byte."""
+    with pytest.raises(probatio.Invalid):
+        TEMPERATURE_SCHEMA({"device_code": device_code})

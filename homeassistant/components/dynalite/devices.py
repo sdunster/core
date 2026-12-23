@@ -1,7 +1,8 @@
 """Devices for the Dynalite integration.
 
 A config entry is one Dynet network, shown as a service device. Each Dynet area
-is a child device of it, and holds the area's entities.
+is a child device of it, and holds the area's entities. A panel is a device of its
+own, linked to the network, because it is a separate thing on the wall.
 """
 
 from typing import Any
@@ -12,7 +13,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from .const import CONF_AREA, DOMAIN, LOGGER
+from .const import (
+    CONF_AREA,
+    CONF_DEVICE_CODE,
+    CONF_PANEL,
+    CONF_TEMPERATURE,
+    DEFAULT_PANEL_DEVICE_CODE,
+    DOMAIN,
+    LOGGER,
+)
 
 # Device identifiers only need to be unique within a config entry
 NETWORK_IDENTIFIER = (DOMAIN, "network")
@@ -21,6 +30,24 @@ NETWORK_IDENTIFIER = (DOMAIN, "network")
 def area_identifier(area: int) -> tuple[str, str]:
     """Return the device identifier of a Dynet area."""
     return (DOMAIN, f"area_{area}")
+
+
+def panel_identifier(device_code: int, box: int) -> tuple[str, str]:
+    """Return the device identifier of a panel."""
+    return (DOMAIN, f"device_{device_code:02x}_{box}")
+
+
+def panel_identifiers(entry: ConfigEntry) -> set[tuple[str, str]]:
+    """Return the device identifiers of the configured panels."""
+    temperature = entry.data.get(CONF_TEMPERATURE) or {}
+    default_code = temperature.get(CONF_DEVICE_CODE, DEFAULT_PANEL_DEVICE_CODE)
+    panels = temperature.get(CONF_PANEL) or {}
+    # Panels without settings can be stored as a list of box numbers
+    configs = panels if isinstance(panels, dict) else dict.fromkeys(panels)
+    return {
+        panel_identifier((config or {}).get(CONF_DEVICE_CODE, default_code), int(box))
+        for box, config in configs.items()
+    }
 
 
 def area_configs(entry: ConfigEntry) -> dict[int, dict[str, Any]]:
@@ -52,14 +79,14 @@ def async_create_network_device(
 def is_removable_device(entry: ConfigEntry, device: dr.AnyDeviceEntry) -> bool:
     """Return if the user may delete a device.
 
-    That is an area that is no longer configured, or a device left over from the
-    migration to one device per area.
+    That is an area or panel that is no longer configured, or a device left over
+    from the migration to one device per area.
     """
     if isinstance(device, dr.ChildDeviceEntry):
         return not any(
             area_identifier(area) in device.identifiers for area in area_configs(entry)
         )
-    return NETWORK_IDENTIFIER not in device.identifiers
+    return not device.identifiers & {NETWORK_IDENTIFIER, *panel_identifiers(entry)}
 
 
 @callback

@@ -19,18 +19,21 @@ from .const import (
     CONF_CHANNEL_COVER,
     CONF_CLOSE_PRESET,
     CONF_DEVICE_CLASS,
+    CONF_DEVICE_CODE,
     CONF_DURATION,
     CONF_FADE,
     CONF_LEVEL,
     CONF_LIGHT,
     CONF_NO_DEFAULT,
     CONF_OPEN_PRESET,
+    CONF_PANEL,
     CONF_POLL_TIMER,
     CONF_PRESET,
     CONF_PRESET_SCENES,
     CONF_PRESET_SELECT,
     CONF_ROOM_OFF,
     CONF_ROOM_ON,
+    CONF_STATE_TYPE,
     CONF_STOP_PRESET,
     CONF_TEMPERATURE,
     CONF_TEMPLATE,
@@ -50,6 +53,17 @@ def num_string(value: str | int) -> str:
     if new_value.isdigit():
         return new_value
     raise probatio.Invalid("Not a string with numbers")
+
+
+def byte(value: str | int) -> int:
+    """Test if value is a byte, given as an int or a string such as '253' or '0xFD'."""
+    try:
+        result = int(value, 0) if isinstance(value, str) else int(value)
+    except ValueError as err:
+        raise probatio.Invalid("Not a byte") from err
+    if not 0 <= result <= 255:
+        raise probatio.Invalid("Not a byte")
+    return result
 
 
 CHANNEL_DATA_SCHEMA = probatio.Schema(
@@ -160,6 +174,25 @@ PLATFORM_DEFAULTS_SCHEMA = probatio.Schema(
 )
 
 
+TEMPERATURE_PANEL_DATA_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(CONF_NAME): cv.string,
+        probatio.Optional(CONF_DEVICE_CODE): byte,
+        probatio.Optional(CONF_STATE_TYPE): byte,
+    }
+)
+
+TEMPERATURE_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(CONF_DEVICE_CODE): byte,
+        probatio.Optional(CONF_STATE_TYPE): byte,
+        probatio.Optional(CONF_PANEL): probatio.Any(
+            {num_string: TEMPERATURE_PANEL_DATA_SCHEMA}, [num_string]
+        ),
+    }
+)
+
+
 BRIDGE_SCHEMA = probatio.Schema(
     {
         probatio.Optional(CONF_NAME, default=DEFAULT_NAME): cv.string,
@@ -174,5 +207,6 @@ BRIDGE_SCHEMA = probatio.Schema(
         ),
         probatio.Optional(CONF_PRESET): PRESET_SCHEMA,
         probatio.Optional(CONF_TEMPLATE): TEMPLATE_SCHEMA,
+        probatio.Optional(CONF_TEMPERATURE): TEMPERATURE_SCHEMA,
     }
 )

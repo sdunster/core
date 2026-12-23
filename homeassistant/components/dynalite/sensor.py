@@ -1,20 +1,23 @@
-"""Support for Dynalite area temperatures as sensors."""
+"""Support for the temperatures of Dynalite areas and panels as sensors."""
 
 from datetime import timedelta
-from typing import override
+from typing import Any, override
+
+from dynalite_devices_lib.network import Panel
 
 from homeassistant.components.sensor import (
     RestoreSensor,
     SensorDeviceClass,
+    SensorEntity,
     SensorStateClass,
 )
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .bridge import DynaliteConfigEntry
+from .bridge import DynaliteBridge, DynaliteConfigEntry
 from .const import TEMPERATURE_ACTIVE
-from .entity import DynaliteBase, async_setup_entry_base
+from .entity import DynaliteBase, DynaliteEntity, async_setup_entry_base
 
 # A poll sends one request packet in "active" mode (and nothing in "passive"
 # mode). The panels' replies arrive as pushed updates.
@@ -29,11 +32,18 @@ async def async_setup_entry(
 ) -> None:
     """Record the async_add_entities function to add them later."""
     async_setup_entry_base(
-        hass, config_entry, async_add_entities, "sensor", DynaliteTemperatureSensor
+        hass, config_entry, async_add_entities, "sensor", create_temperature_sensor
     )
 
 
-class DynaliteTemperatureSensor(DynaliteBase, RestoreSensor):
+def create_temperature_sensor(device: Any, bridge: DynaliteBridge) -> SensorEntity:
+    """Return the entity for a temperature, which is of a panel or an area."""
+    if isinstance(device.parent, Panel):
+        return DynalitePanelTemperatureSensor(device, bridge)
+    return DynaliteAreaTemperatureSensor(device, bridge)
+
+
+class DynaliteAreaTemperatureSensor(DynaliteBase, RestoreSensor):
     """Temperature reported by the panels in a Dynalite area.
 
     In passive mode it only listens: panels report the temperature on their
@@ -76,3 +86,17 @@ class DynaliteTemperatureSensor(DynaliteBase, RestoreSensor):
     @override
     def initialize_state(self, state: State) -> None:
         """Do nothing: the state may be in a converted unit, see above."""
+
+
+class DynalitePanelTemperatureSensor(DynaliteEntity, SensorEntity):
+    """Representation of the temperature of a Dynalite panel."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    @override
+    def native_value(self) -> float | None:
+        """Return the last temperature reported by the panel."""
+        return self._device.temperature
