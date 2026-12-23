@@ -8,6 +8,7 @@ import probatio
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers import config_validation as cv
 
 from .const import DEFAULT_PORT, DOMAIN, LOGGER
@@ -41,19 +42,26 @@ class DynaliteFlowHandler(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="user", data_schema=schema)
 
+    def _abort_if_configured(self, host: str, port: int) -> None:
+        """Abort if another entry uses this address. Old entries can lack a port."""
+        if any(
+            (host, port)
+            == (entry.data[CONF_HOST], entry.data.get(CONF_PORT, DEFAULT_PORT))
+            for entry in self._async_current_entries()
+            if entry.entry_id != self.context.get("entry_id")
+        ):
+            raise AbortFlow("already_configured")
+
     async def _try_create(self, info: dict[str, Any]) -> ConfigFlowResult:
         """Try to connect and if successful, create entry."""
         host = info[CONF_HOST]
-        configured_hosts = [
-            entry.data[CONF_HOST] for entry in self._async_current_entries()
-        ]
-        if host in configured_hosts:
-            return self.async_abort(reason="already_configured")
-        if not await _async_can_connect(host, info.get(CONF_PORT, DEFAULT_PORT)):
+        port = info.get(CONF_PORT, DEFAULT_PORT)
+        self._abort_if_configured(host, port)
+        if not await _async_can_connect(host, port):
             LOGGER.error("Unable to connect to the gateway - info=%s", info)
             return self.async_abort(reason="cannot_connect")
-        # A reconfigure flow can have taken the host while this one was connecting
-        self._async_abort_entries_match({CONF_HOST: host})
+        # A reconfigure flow can have taken the address while this one was connecting
+        self._abort_if_configured(host, port)
         LOGGER.debug("Creating entry for the bridge - %s", info)
         return self.async_create_entry(title=info[CONF_HOST], data=info)
 
@@ -67,8 +75,8 @@ class DynaliteFlowHandler(ConfigFlow, domain=DOMAIN):
             host = user_input[CONF_HOST]
             port = user_input[CONF_PORT]
             if await _async_can_connect(host, port):
-                # Checked after connecting, so no other flow can take the host first
-                self._async_abort_entries_match({CONF_HOST: host})
+                # Checked after connecting, so no other flow can take it first
+                self._abort_if_configured(host, port)
                 # Keep a title the user chose, but follow the host if it is the default
                 title = host if entry.title == entry.data[CONF_HOST] else entry.title
                 data_updates = {CONF_HOST: host, CONF_PORT: port}

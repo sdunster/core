@@ -137,6 +137,14 @@ async def test_service_request_channel_level(hass: HomeAssistant) -> None:
         )
         await hass.async_block_till_done()
         assert mock_req_chan_lvl.mock_calls == [call(4, 5), call(4, 5)]
+        mock_req_chan_lvl.reset_mock()
+        await hass.services.async_call(
+            dynalite.DOMAIN,
+            "request_channel_level",
+            {"config_entry_id": entry2.entry_id, "area": 6, "channel": 7},
+            blocking=True,
+        )
+        mock_req_chan_lvl.assert_called_once_with(6, 7)
 
 
 async def test_unload_entry(hass: HomeAssistant) -> None:
