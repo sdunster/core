@@ -1,7 +1,10 @@
 """Test Dynalite sensor."""
 
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
+import probatio
+import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
     mock_restore_cache,
@@ -10,6 +13,8 @@ from pytest_homeassistant.common import (
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components import dynalite
+from homeassistant.components.dynalite.devices import is_removable_device
+from homeassistant.components.dynalite.schema import TEMPERATURE_SCHEMA
 from homeassistant.const import CONF_HOST, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -150,3 +155,33 @@ async def test_temperature_panels_from_entry(
         )
         == "sensor.panel_31_temperature"
     )
+
+
+@pytest.mark.parametrize(
+    ("temperature", "removable"),
+    [
+        ({"panel": {"26": {}}}, False),
+        ({"panel": ["26"]}, False),
+        ({"device_code": 0xFD, "panel": {"26": None}}, False),
+        ({"device_code": 0xFC, "panel": {"26": {"device_code": 0xFD}}}, False),
+        ({"device_code": 0xFC, "panel": {"26": {}}}, True),
+        ({"panel": {"27": {}}}, True),
+        ({}, True),
+        (None, True),
+    ],
+)
+def test_removable_panel(temperature: dict[str, Any] | None, removable: bool) -> None:
+    """Test only panels that are no longer configured can be deleted."""
+    entry = MockConfigEntry(
+        domain=dynalite.DOMAIN,
+        data={CONF_HOST: "1.2.3.4", "temperature": temperature},
+    )
+    device = Mock(spec=dr.DeviceEntry, identifiers={(dynalite.DOMAIN, "device_fd_26")})
+    assert is_removable_device(entry, device) is removable
+
+
+@pytest.mark.parametrize("device_code", ["abc", 256, -1])
+def test_invalid_device_code(device_code: str | int) -> None:
+    """Test a device code must be a byte."""
+    with pytest.raises(probatio.Invalid):
+        TEMPERATURE_SCHEMA({"device_code": device_code})

@@ -51,6 +51,7 @@ async def test_get_config(
         "default": {
             "DEFAULT_NAME": dynalite.const.DEFAULT_NAME,
             "DEFAULT_PORT": dynalite.const.DEFAULT_PORT,
+            "TEMPERATURE": True,
             "DEVICE_CLASSES": DEVICE_CLASSES,
         },
     }

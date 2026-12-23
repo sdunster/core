@@ -61,6 +61,8 @@ def get_dynalite_config(
         "DEFAULT_NAME": DEFAULT_NAME,
         "DEVICE_CLASSES": DEVICE_CLASSES,
         "DEFAULT_PORT": DEFAULT_PORT,
+        # Makes the panel show the settings for panel temperature sensors
+        "TEMPERATURE": True,
     }
     connection.send_result(
         msg["id"], {"config": relevant_config, "default": dynalite_defaults}
